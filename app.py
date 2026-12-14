@@ -862,6 +862,9 @@ a.lnk { display: inline-block; min-height: 32px; line-height: 32px; color: var(-
 .row .nm { font-size: 1rem; font-weight: 700; }
 .row .px { color: inherit; }
 .row.done .nm { text-decoration: line-through; }
+.row .bought { color: #2F5B3A; font-weight: 700; }
+.pick-help { font-size: 1rem; line-height: 1.5; margin: 4px 0 18px; max-width: 30rem; }
+.pick-help b { color: var(--caps); }
 .row .sec { font-weight: 700; }
 [class*="st-key-vup_"] button, [class*="st-key-vdn_"] button { border-color: #D6C6AA !important; color: #7A6B5E !important; }
 [class*="st-key-det_"] [data-testid="stTextInputRootElement"],
@@ -1063,12 +1066,14 @@ def dlg_wish_edit(wid):
 def page_picker(people):
     st.markdown(f'<div class="hero">{motif("ecureuil")}</div>', unsafe_allow_html=True)
     title("Qui êtes-vous ?")
-    st.write("")
+    st.markdown('<div class="pick-help">Choisissez <b>votre propre prénom</b>, pas celui de la personne '
+                'à qui vous voulez offrir quelque chose. Ensuite, vous pourrez ajouter des idées '
+                'pour toute la famille.</div>', unsafe_allow_html=True)
     if not people:
         st.markdown('<div class="vide">Aucune personne dans l\'onglet « personnes ».</div>', unsafe_allow_html=True)
     with st.container(key="picker"):
         for i, name in enumerate(people):
-            st.button(name, key=f"pick_{i}", type="tertiary", width="stretch",
+            st.button(f"Je suis {name}", key=f"pick_{i}", type="tertiary", width="stretch",
                       on_click=go, kwargs={"user": name})
 
 
@@ -1288,7 +1293,7 @@ def render_item(it, db, user, ti, dest):
     opened = ss.open == k
     bought = it["statut"] == ACHETE
     secret = bool(it.get("prive"))
-    tags = []
+    tags = ['<span class="bought">✓ acheté</span>'] if bought else []
     autres = [d for d in dests(it) if d != dest]
     if autres:
         tags.append("commun avec " + esc(", ".join(autres)))

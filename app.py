@@ -497,6 +497,10 @@ def act_open(okey):
     ss.open = None if ss.open == okey else okey
 
 
+def act_notes_toggle(dest):
+    ss.setdefault("notes_ouvertes", set()).symmetric_difference_update({dest})
+
+
 def act_person(dest):
     """Ouvre ou referme la ligne d'une personne."""
     ouverts = ss.setdefault("ouverts", set())
@@ -721,6 +725,10 @@ html { scroll-behavior: smooth; }
 .st-key-undo .ul { font-size: .92rem; color: #f2f2f7; }
 .st-key-undo button { min-height: 44px; color: #ffb4a9 !important; font-weight: 600; }
 .nby { font-size: .75rem; color: var(--muted); margin-top: 4px; }
+[class*="st-key-ntog_"] { margin-top: 6px; }
+[class*="st-key-ntog_"] button { min-height: 40px; padding: 0; color: var(--muted) !important; }
+[class*="st-key-ntog_"] button p { font-family: 'Josefin Sans', sans-serif; font-weight: 600; font-size: .7rem;
+  letter-spacing: .16em; text-transform: uppercase; }
 
 /* Lignes d'idées */
 [class*="st-key-it_"] { border-bottom: .5px solid var(--hair); gap: 0 !important; }
@@ -1278,12 +1286,16 @@ def render_note(i, dest, db, user):
     if key not in ss or (ss[key] == ss.get(seen) and txt != ss.get(seen)):
         ss[key] = txt
     ss[seen] = txt if ss[key] == txt else ss.get(seen, txt)
-    st.markdown('<div class="lbl" style="margin:10px 0 6px">Notes</div>', unsafe_allow_html=True)
-    st.text_area("Notes", key=key, label_visibility="collapsed", height="content",
-                 on_change=act_note, args=(dest, key, seen, user))
-    if note.get("modifie_par"):
-        st.markdown(f'<div class="nby">modifié par {esc(note["modifie_par"])}</div>',
-                    unsafe_allow_html=True)
+    # Repliées par défaut pour gagner de la place ; le titre dit s'il y a quelque chose dedans.
+    ouvert = dest in ss.setdefault("notes_ouvertes", set())
+    label = "Notes" + (" · vide" if not txt.strip() else
+                       f" · modifiées par {note['modifie_par']}" if note.get("modifie_par") else "")
+    st.button(label, key=f"ntog_{i}", type="tertiary", on_click=act_notes_toggle, args=(dest,),
+              icon=":material/expand_less:" if ouvert else ":material/expand_more:",
+              icon_position="right")
+    if ouvert:
+        st.text_area("Notes", key=key, label_visibility="collapsed", height="content",
+                     on_change=act_note, args=(dest, key, seen, user))
 
 
 def render_item(it, db, user, ti, dest):

@@ -49,9 +49,17 @@ static/motifs/                 illustrations (used with permission), served by S
   One vote per person and idea: tap again to remove it, tap the other to
   switch. Tapping the idea shows who added it, the voters' names, the links,
   the comment box and Modifier / Supprimer.
+- **War Room** tab (next to *Idées*), for the rundown before leaving: one card
+  per person with their ideas and a status (rien d'acheté / en cours / bouclé),
+  people with nothing bought first, and a "C'est bon pour X" button to mark
+  someone done. On the side, a shared to-do list (tick, delete, add), visible
+  to everyone. "Qui est dans la pièce ?" hides the cards of the people you pick
+  (and joint gifts involving them), for going through it together on one
+  screen; you never see your own card. Stored in the `checklist` and
+  `bouclage` tabs, created automatically.
 - Deleting an idea or a wish is immediate; an "Annuler" bar appears for about
   12 seconds to bring it back.
-- Reads: one API call fetches all six tabs, cached for 25 s and shared by all
+- Reads: one API call fetches all the tabs, cached for 25 s and shared by all
   visitors. Writes: the change is applied to your screen immediately, then sent
   to the sheet in the background (one queue, so order is kept), and the cache is
   cleared. Only the affected row is appended, updated or deleted.
@@ -105,9 +113,11 @@ This creates `personnes` (`nom`), `idees` (`id, destinataire, nom, prix,
 statut, suggere_par, cree_le, lien, prive`), `commentaires` (`id, idee_id, auteur, texte,
 cree_le`), `notes` (`destinataire, texte, modifie_par, modifie_le`: one
 shared notepad per person) and `souhaits` (`id, personne, nom, prix, lien,
-cree_le`: each person's own wishes) and `votes` (`idee_id, personne, vote,
-modifie_le`), writes the headers, and adds any names not
-already present. It is safe to run again. You can also do it by hand: create the six tabs with
+cree_le`: each person's own wishes), `votes` (`idee_id, personne, vote,
+modifie_le`), `checklist` (`id, texte, fait, auteur, cree_le`: the War Room
+to-do list) and `bouclage` (`personne, modifie_par, modifie_le`: people marked
+done), writes the headers, and adds any names not
+already present. It is safe to run again. You can also do it by hand: create the tabs with
 exactly those headers in row 1 and type the names under `nom`.
 
 To add a person later, add their name to the `personnes` tab (the app picks it

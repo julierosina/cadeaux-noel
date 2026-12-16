@@ -28,6 +28,8 @@ SINGLE = {
     "notes": ["destinataire", "modifie_par"],
     "souhaits": ["personne"],
     "votes": ["personne"],
+    "checklist": ["auteur"],
+    "bouclage": ["personne", "modifie_par"],
 }
 # tab -> columns that may hold several names joined by " + "
 MULTI = {"idees": ["destinataire"]}

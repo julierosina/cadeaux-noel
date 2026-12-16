@@ -40,6 +40,9 @@ HEADERS = {
     "notes": ["destinataire", "texte", "modifie_par", "modifie_le"],
     "souhaits": ["id", "personne", "nom", "prix", "lien", "cree_le"],
     "votes": ["idee_id", "personne", "vote", "modifie_le"],  # vote : "+1" (♥) ou "-1"
+    # War Room : liste de choses à faire commune, et personnes marquées « bouclées ».
+    "checklist": ["id", "texte", "fait", "auteur", "cree_le"],
+    "bouclage": ["personne", "modifie_par", "modifie_le"],
 }
 TITRE = "Cadeaux de Noël 2026"
 UNDO_SECONDS = 12
@@ -281,17 +284,19 @@ class LocalBackend:
         time.sleep(self.delay)
         with self.lock:
             db = self._load()
-        return {"personnes": [p for p in db["personnes"] if p], "idees": db["idees"],
-                "commentaires": db["commentaires"], "notes": db.get("notes", []),
-                "souhaits": db.get("souhaits", []), "votes": db.get("votes", [])}
+        out = {t: db.get(t, []) for t in HEADERS}
+        out["personnes"] = [p for p in out["personnes"] if p]
+        return out
 
     def append(self, tab, rec):
         self._write(lambda db: db.setdefault(tab, []).append({k: rec.get(k, "") for k in HEADERS[tab]}))
 
     def update(self, tab, rec_id, fields):
+        key = HEADERS[tab][0]
+
         def f(db):
-            for r in db[tab]:
-                if r["id"] == rec_id:
+            for r in db.get(tab, []):
+                if r[key] == rec_id:
                     r.update(fields)
         self._write(f)
 
@@ -309,7 +314,8 @@ class LocalBackend:
             {k: r.get(k, "") for k in HEADERS[tab]} for r in recs))
 
     def delete_row(self, tab, rec_id):
-        self._write(lambda db: db.update({tab: [r for r in db.get(tab, []) if r["id"] != rec_id]}))
+        key = HEADERS[tab][0]
+        self._write(lambda db: db.update({tab: [r for r in db.get(tab, []) if r[key] != rec_id]}))
 
     def delete_comment(self, cid):
         self.delete_row("commentaires", cid)
@@ -495,6 +501,48 @@ def act_toggle(iid):
 
 def act_open(okey):
     ss.open = None if ss.open == okey else okey
+
+
+def act_task_add(user, key):
+    texte = (ss.get(key) or "").strip()
+    if texte and "db" in ss:
+        rec = {"id": new_id(), "texte": texte, "fait": "", "auteur": user, "cree_le": now_iso()}
+        ss.db.setdefault("checklist", []).append(rec)
+        submit("append", "checklist", rec)
+
+
+def act_task_check(tid, key):
+    fait = "oui" if ss.get(key) else ""
+    for t in ss.get("db", {}).get("checklist", []):
+        if t["id"] == tid:
+            t["fait"] = fait
+    submit("update", "checklist", tid, {"fait": fait})
+
+
+def act_task_del(tid):
+    if "db" in ss:
+        ss.db["checklist"] = [t for t in ss.db.get("checklist", []) if t["id"] != tid]
+        submit("delete_row", "checklist", tid)
+
+
+def act_boucle(dest, user):
+    if "db" not in ss:
+        return
+    bl = ss.db.setdefault("bouclage", [])
+    if any(b["personne"] == dest for b in bl):
+        ss.db["bouclage"] = [b for b in bl if b["personne"] != dest]
+        submit("delete_row", "bouclage", dest)
+    else:
+        rec = {"personne": dest, "modifie_par": user, "modifie_le": now_iso()}
+        bl.append(rec)
+        submit("append", "bouclage", rec)
+
+
+def act_keep_vue():
+    """Toucher l'onglet déjà choisi ne doit pas le désélectionner."""
+    if not ss.get("vue"):
+        ss.vue = ss.get("vue_prev", "Idées")
+    ss.vue_prev = ss.vue
 
 
 def act_notes_toggle(dest):
@@ -789,6 +837,41 @@ a.lnk { display: inline-block; min-height: 32px; line-height: 32px; color: var(-
 [class*="st-key-acts_"] button { min-height: 44px; padding: 0 2px; color: var(--muted) !important; }
 [class*="st-key-acts_"] { gap: 1.5rem !important; }
 
+/* War Room */
+.st-key-vue { margin: 10px 0 4px; }
+.wr-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: 'Josefin Sans', sans-serif; font-weight: 600;
+  font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; margin: 8px 0 2px; }
+.wr-r { color: #F08C7A; } .wr-o { color: #F2C46D; } .wr-g { color: #9FD3A6; }
+.st-key-chkl { padding: 16px 16px 10px; }
+[class*="st-key-wcard_"] { padding: 12px 16px 8px; margin-bottom: 14px; }
+.wr-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wr-n { font-family: 'Homemade Apple', cursive; font-size: 1.2rem; line-height: 2; }
+.wr-chip { font-family: 'Josefin Sans', sans-serif; font-weight: 700; font-size: .68rem; letter-spacing: .12em;
+  text-transform: uppercase; padding: 3px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+.wr-chip.wr-r { background: #C4513F; } .wr-chip.wr-o { background: #B9862C; } .wr-chip.wr-g { background: #3F7A4C; }
+[class*="st-key-wrrow_"] { flex-wrap: nowrap !important; border-bottom: 1px dashed #D6C6AA; }
+[class*="st-key-wrrow_"] > div:last-child { flex: 1 1 auto; min-width: 0; }
+[class*="st-key-wacts_"] { flex-wrap: wrap !important; gap: 4px 18px !important; }
+[class*="st-key-wbcl_"] button { min-height: 44px; padding: 0; color: #2F5B3A !important; }
+[class*="st-key-wbcl_"] button p { font-weight: 700; }
+[class*="st-key-wbcl_"][class*="_on"] button { color: #7A6B5E !important; }
+[class*="st-key-trow_"] { flex-wrap: nowrap !important; border-bottom: 1px dashed #D6C6AA; min-height: 44px; }
+[class*="st-key-trow_"] > div:first-child { flex: 1 1 auto; min-width: 0; }
+.st-key-chkl label p { color: var(--ink); font-size: .95rem; white-space: normal !important; overflow-wrap: anywhere; }
+.st-key-chkl label .stMarkdownEllipsis, .st-key-chkl label [class*="Ellipsis"] { white-space: normal !important;
+  overflow: visible !important; text-overflow: clip !important; }
+.st-key-chkl [data-testid="stCheckbox"] input:checked ~ div p,
+.st-key-chkl label:has(input:checked) p { text-decoration: line-through; color: #8a7c6e; }
+[class*="st-key-tdel_"] button { min-height: 36px; min-width: 32px; padding: 0; color: #8a7c6e !important; }
+[class*="st-key-tdel_"] button [data-testid="stMarkdownContainer"] {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.st-key-chkl [data-testid="stForm"] { padding: 0; }
+.st-key-chkl [data-testid="stTextInputRootElement"] { background: transparent !important; border: none !important;
+  border-bottom: 1px dashed #CDBB9C !important; border-radius: 0 !important; }
+.st-key-chkl input { padding-left: 0; font-size: 16px; min-height: 44px; color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink); }
+.st-key-chkl input::placeholder { color: #8a7c6e; -webkit-text-fill-color: #8a7c6e; }
+
 /* Dialogues : champs en 16px pour éviter le zoom de Safari iOS */
 [role="dialog"] input, [data-testid="stForm"] input { font-size: 16px; }
 
@@ -835,7 +918,7 @@ a.lnk { display: inline-block; min-height: 32px; line-height: 32px; color: var(-
   .stars .st img { width: 36px; } .stars .nm { font-size: 13px; } }
 
 /* Cartes crème : mes souhaits + personne dépliée */
-.st-key-mine, [class*="st-key-pcard_"] { background: var(--card); color: var(--ink); border: none; border-radius: 4px;
+.st-key-chkl, [class*="st-key-wcard_"], .st-key-mine, [class*="st-key-pcard_"] { background: var(--card); color: var(--ink); border: none; border-radius: 4px;
   box-shadow: none; gap: 0 !important; }
 .st-key-mine { padding: 16px 16px 10px; }
 .st-key-mine::before { content: none; }
@@ -1095,6 +1178,13 @@ def page_home(user, people, db):
     with st.container(gap=None, key="who"):
         st.markdown(f'<div class="caps">Je suis <b class="me">{esc(user)}</b></div>', unsafe_allow_html=True)
         st.button("Changer de personne", key="switch", type="tertiary", on_click=go)
+    if not ss.get("vue"):
+        ss.vue = "Idées"
+    vue = st.segmented_control("Vue", ["Idées", "War Room"], key="vue",
+                               label_visibility="collapsed", on_change=act_keep_vue)
+    if vue == "War Room":
+        page_war(user, people, db)
+        return
 
     others = [p for p in people if p != user]
     # Ordre : d'abord ceux qui ont le moins d'idées. Figé pour la session
@@ -1127,6 +1217,103 @@ def page_home(user, people, db):
     st.markdown('<div class="credits">Ce mini-site a été fait par Julie. '
                 'Les illustrations sont de Och Monika.</div>', unsafe_allow_html=True)
     render_undo()
+
+
+def page_war(user, people, db):
+    """Récap avant de partir : où en est chaque personne, et une liste de choses à faire commune.
+    Rien n'est montré sur les personnes « dans la pièce » (ni sur soi-même)."""
+    others = [p for p in people if p != user]
+    piece = st.multiselect("Qui est dans la pièce ?", others, key="piece",
+                           placeholder="Personne d'autre que moi",
+                           help="Leurs cadeaux sont masqués, pour faire le point ensemble sur un même écran.")
+    cachés = set(piece) | {user}
+    shown = [p for p in people if p not in cachés]
+    bouclés = {b["personne"] for b in db.get("bouclage", [])}
+
+    def idees_de(p):
+        # Une idée commune avec quelqu'un de masqué est masquée aussi.
+        return [it for it in db["idees"] if p in dests(it) and visible(it, user)
+                and not (set(dests(it)) & cachés)]
+
+    def etat(p, items):
+        if p in bouclés:
+            return 2
+        return 1 if any(it["statut"] == ACHETE for it in items) else 0
+
+    rows = [(p, idees_de(p)) for p in shown]
+    rows = [(p, items, etat(p, items)) for p, items in rows]
+    n = Counter(e for _, _, e in rows)
+    hidden_others = len(cachés) - 1
+    summary = (f'<span class="wr-r">● {n[0]} rien d\'acheté</span>'
+               f'<span class="wr-o">● {n[1]} en cours</span>'
+               f'<span class="wr-g">● {n[2]} bouclé{"s" if n[2] > 1 else ""}</span>')
+    masq = (f'<div class="capsub">{_plural(hidden_others, "personne")} masquée{"s" if hidden_others > 1 else ""}'
+            ' (dans la pièce), plus vous.</div>' if hidden_others else "")
+    st.markdown(f'<div class="wr-sum">{summary}</div>{masq}', unsafe_allow_html=True)
+
+    left, right = st.columns([1, 2], gap="large")
+    with left:
+        render_checklist(user, db)
+    with right:
+        for p, items, e in sorted(rows, key=lambda r: (r[2], len(r[1]))):
+            render_war_person(people.index(p), p, items, e, user)
+    render_undo()
+
+
+ETATS = [("wr-r", "rien d'acheté"), ("wr-o", "en cours"), ("wr-g", "bouclé")]
+
+
+def render_war_person(i, p, items, e, user):
+    cls, lab = ETATS[e]
+    with st.container(key=f"wcard_{i}"):
+        st.markdown(f'<div class="wr-h"><span class="wr-n">{esc(p)}</span>'
+                    f'<span class="wr-chip {cls}">{lab}</span></div>', unsafe_allow_html=True)
+        if not items:
+            st.markdown('<div class="vide">Aucune idée pour l\'instant.</div>', unsafe_allow_html=True)
+        for it in sorted(items, key=sort_key):
+            bought = it["statut"] == ACHETE
+            k = f"war_{it['id']}_{i}"
+            with st.container(horizontal=True, wrap=False, gap="small", vertical_alignment="center",
+                              key=f"wrrow_{k}"):
+                st.button("Remettre en idée" if bought else "Marquer comme acheté", key=f"tog_{k}",
+                          type="tertiary", on_click=act_toggle, args=(it["id"],),
+                          icon=":material/check_circle:" if bought else ":material/radio_button_unchecked:")
+                autres = [d for d in dests(it) if d != p]
+                tags = (['<span class="bought">✓ acheté</span>'] if bought else []) + (
+                    ["avec " + esc(", ".join(autres))] if autres else [])
+                prix = fmt_prix(it["prix"])
+                st.markdown(f'<div class="row{" done" if bought else ""}"><div><div class="nm">{esc(it["nom"])}</div>'
+                            + (f'<div class="by">{" · ".join(tags)}</div>' if tags else "") + "</div>"
+                            + (f'<div class="px">{esc(prix)}</div>' if prix else "") + "</div>",
+                            unsafe_allow_html=True)
+        with st.container(horizontal=True, gap="medium", key=f"wacts_{i}"):
+            if st.button("Ajouter une idée", key=f"add_war_{i}", type="tertiary", icon=":material/add:"):
+                dlg_add(p, user)
+            st.button("Rouvrir" if e == 2 else f"C'est bon pour {p}", key=f"wbcl_{i}" + ("_on" if e == 2 else ""),
+                      type="tertiary", icon=":material/undo:" if e == 2 else ":material/done_all:",
+                      on_click=act_boucle, args=(p, user))
+
+
+def render_checklist(user, db):
+    tasks = sorted(db.get("checklist", []), key=lambda t: (bool(t.get("fait")), t.get("cree_le", "")))
+    with st.container(key="chkl"):
+        st.markdown('<div class="cap">À faire</div><div class="capsub">visible par toute la famille</div>',
+                    unsafe_allow_html=True)
+        for t in tasks:
+            key = f"chk_{t['id']}"
+            ss[key] = bool(t.get("fait"))
+            with st.container(horizontal=True, wrap=False, gap="small", vertical_alignment="center",
+                              key=f"trow_{t['id']}"):
+                st.checkbox(t["texte"], key=key, on_change=act_task_check, args=(t["id"], key))
+                st.button("Supprimer", key=f"tdel_{t['id']}", type="tertiary", icon=":material/close:",
+                          on_click=act_task_del, args=(t["id"],))
+        with st.form("tadd", clear_on_submit=True, border=False):
+            with st.container(horizontal=True, wrap=False, gap="small", key="cbar_tadd",
+                              vertical_alignment="center"):
+                st.text_input("Nouvelle tâche", key="tadd_txt", placeholder="Ajouter une chose à faire…",
+                              label_visibility="collapsed")
+                st.form_submit_button("Ajouter", type="tertiary", on_click=act_task_add,
+                                      args=(user, "tadd_txt"))
 
 
 @st.fragment(run_every=3)  # se ré-affiche seule pour disparaître après UNDO_SECONDS

@@ -57,6 +57,9 @@ static/motifs/                 illustrations (used with permission), served by S
   (and joint gifts involving them), for going through it together on one
   screen; you never see your own card. Stored in the `checklist` and
   `bouclage` tabs, created automatically.
+- **minimaList** tab: a plain white page listing, for each person, the gifts
+  marked as bought (bullet points), with a "copier" link per person and
+  "copier toute la liste" for everything. Same privacy rule: never your own gifts.
 - Deleting an idea or a wish is immediate; an "Annuler" bar appears for about
   12 seconds to bring it back.
 - Reads: one API call fetches all the tabs, cached for 25 s and shared by all

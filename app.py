@@ -1180,10 +1180,13 @@ def page_home(user, people, db):
         st.button("Changer de personne", key="switch", type="tertiary", on_click=go)
     if not ss.get("vue"):
         ss.vue = "Idées"
-    vue = st.segmented_control("Vue", ["Idées", "War Room"], key="vue",
+    vue = st.segmented_control("Vue", ["Idées", "War Room", "minimaList"], key="vue",
                                label_visibility="collapsed", on_change=act_keep_vue)
     if vue == "War Room":
         page_war(user, people, db)
+        return
+    if vue == "minimaList":
+        page_minimalist(user, people, db)
         return
 
     others = [p for p in people if p != user]
@@ -1217,6 +1220,89 @@ def page_home(user, people, db):
     st.markdown('<div class="credits">Ce mini-site a été fait par Julie. '
                 'Les illustrations sont de Och Monika.</div>', unsafe_allow_html=True)
     render_undo()
+
+
+MINI_CSS = """<style>
+.stApp { background: #fff !important; color: #333 !important; }
+.stApp::before, .stApp::after { display: none !important; }
+.st-key-who *, .st-key-vue button p, .st-key-switch button p, .ttl {
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif !important; }
+.ttl { font-size: 1.5rem !important; font-weight: 500 !important; line-height: 1.3 !important; color: #222;
+  letter-spacing: -.01em !important; margin-bottom: .35rem !important; }
+.st-key-who .caps, .st-key-who .me, .st-key-switch button { color: #a3a3a3 !important; letter-spacing: 0 !important;
+  text-transform: none !important; font-weight: 400 !important; font-size: .85rem; }
+.st-key-vue button { background: #fff !important; color: #9a9a9a !important; border-color: #ededed !important; }
+.st-key-vue button[kind$="Active"], .st-key-vue button[aria-checked="true"] {
+  background: #f4f4f4 !important; color: #333 !important; border-color: #ededed !important; }
+.mini { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; color: #3d3d3d;
+  max-width: 520px; margin-top: 22px; }
+.mini section { padding: 16px 0 14px; border-top: 1px solid #f1f1f1; }
+.mini h3 { display: flex; align-items: baseline; gap: 10px; font-family: inherit; font-weight: 600; font-size: 1.02rem; line-height: 1.4;
+  margin: 0 0 4px; padding: 0; color: #262626; }
+.mini ul { margin: 0; padding-left: 1.15em; }
+.mini li { font-size: .97rem; line-height: 1.7; color: #3d3d3d; }
+.mini li::marker { color: #c9c9c9; }
+.mini li span { color: #a8a8a8; font-size: .9em; }
+.mini button { font-family: inherit; font-weight: 400; font-size: .78rem; color: #b3b3b3; background: none; border: none; padding: 4px 2px;
+  cursor: pointer; min-height: 28px; }
+.mini button:hover { color: #555; }
+.mini .all { color: #666; border: 1px solid #e8e8e8; border-radius: 999px; padding: 6px 14px; margin-bottom: 14px;
+  font-size: .82rem; min-height: 34px; }
+.mini .vide { color: #a8a8a8; font-size: .9rem; line-height: 1.5; }
+</style>"""
+
+# Un seul écouteur pour tous les boutons « copier » (les attributs onclick sont retirés par Streamlit).
+COPY_SCRIPT = """<script>
+if (!window.__miniCopy) {
+  window.__miniCopy = true;
+  const fallback = (t) => { const a = document.createElement('textarea'); a.value = t;
+    a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select(); a.setSelectionRange(0, t.length);
+    const ok = document.execCommand('copy'); a.remove();
+    return ok ? Promise.resolve() : Promise.reject(); };
+  const copy = (t) => (navigator.clipboard && window.isSecureContext)
+    ? navigator.clipboard.writeText(t).catch(() => fallback(t)) : fallback(t);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.mini button[data-t]');
+    if (!b) return;
+    const label = b.dataset.l || b.textContent; b.dataset.l = label;
+    const show = (m) => { b.textContent = m; setTimeout(() => { b.textContent = label; }, 1500); };
+    copy(b.dataset.t).then(() => show('copié ✓'), () => show('copie impossible'));
+  });
+}
+</script>"""
+
+
+def page_minimalist(user, people, db):
+    """Liste toute simple, sur fond blanc : les cadeaux achetés, personne par personne, à copier."""
+    st.markdown(MINI_CSS, unsafe_allow_html=True)
+    blocs, textes = [], []
+    for p in people:
+        if p == user:
+            continue
+        items = sorted((it for it in db["idees"] if p in dests(it) and visible(it, user)
+                        and it["statut"] == ACHETE), key=lambda it: it.get("cree_le", ""))
+        if not items:
+            continue
+        lignes, lis = [], []
+        for it in items:
+            autres = [d for d in dests(it) if d != p]
+            avec = f" (avec {', '.join(autres)})" if autres else ""
+            lignes.append(f"- {it['nom']}{avec}")
+            lis.append(f'<li>{esc(it["nom"])}' + (f' <span>avec {esc(", ".join(autres))}</span>' if autres else "")
+                       + "</li>")
+        texte = p + "\n" + "\n".join(lignes)
+        textes.append(texte)
+        blocs.append(f'<section><h3>{esc(p)}<button data-t="{esc(texte)}">copier</button></h3>'
+                     f'<ul>{"".join(lis)}</ul></section>')
+    if not blocs:
+        html = '<div class="mini"><div class="vide">Aucun cadeau acheté pour l\'instant.</div></div>'
+    else:
+        tout = "\n\n".join(textes)
+        html = (f'<div class="mini"><button class="all" data-t="{esc(tout)}">'
+                f'copier toute la liste</button>{"".join(blocs)}'
+                + "</div>")
+    st.html(html + COPY_SCRIPT, unsafe_allow_javascript=True)
 
 
 def page_war(user, people, db):
